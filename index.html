@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>AKD5816/18 Control</title>
+</head>
+
+<style>
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .tabbtn {
+    background: #ddd;
+    border: 1px solid #ccc;
+    padding: 6px 12px;
+    margin-right: 4px;
+    cursor: pointer;
+    border-radius: 4px 4px 0 0;
+  }
+  .tabbtn.active {
+    background: #fff;
+    border-bottom: 1px solid white;
+    font-weight: bold;
+  }
+  .warning {
+  background: #ffcccc;
+  color: red;
+  font-weight: bold;
+  }
+  .readonly {
+    background: #f0f0f0;
+    color: #666666;
+    border: 1px solid #cccccc;
+  }
+
+  .tooltip-wrapper {
+    position: relative;
+    display: inline-block;
+  }
+
+  .tooltip-text {
+    visibility: hidden;
+    background-color: #222;
+    color: #fff;
+    font-size: 12px;
+    padding: 10px;
+    border-radius: 6px;
+    white-space: pre-line;
+    position: absolute;
+    top: 130%;
+    left: 0;
+    z-index: 100;
+    width: max-content;
+    max-width: 320px;
+    box-shadow: 0 0 6px rgba(0,0,0,0.2);
+    line-height: 1.4;
+  }
+
+  .tooltip-wrapper .tooltip-text {
+    visibility: hidden;
+    width: 200px;
+    background-color: #333;
+    color: #fff;
+    text-align: left;
+    border-radius: 5px;
+    padding: 8px;
+    position: absolute;
+    z-index: 1;
+    top: 125%;
+    left: 0;
+    font-size: 12px;
+    display: block;
+    white-space: normal;
+    word-break: break-word;
+  } 
+
+  .tooltip-wrapper:hover .tooltip-text {
+    visibility: visible;
+  }
+
+  .circle_square_fieldset {
+    border: 2px solid #888;
+    border-radius: 8px;  /* ← 角を丸くする */
+    padding: 10px;
+    border-width: 1px;   /* 線の太さを指定 */
+    border-style: solid; /* 実線など（省略時はnone） */
+    /*border-color: #444;*/  /* 線の色（任意） */
+  }
+
+  .circle_fieldset {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    border: 2px solid #888;
+    text-align: center;
+    border-width: 1px;
+  }  
+
+</style>
+
+<body>
+  <h1 style="font-size: 20px; font-weight: normal;">AKD5816/18_ESP32P4 Control Software</h1>
+  <button id="connect">Connect</button>
+  <button id="disconnect" disabled disabled style="margin-right: 20px;">Disconnect</button>
+
+  <!-- <div style="margin-top:10px;"> -->
+    
+    <label for="manualSample">Sampling data (point):</label>
+    <span class="tooltip-wrapper">
+      <span class="tooltip-text" style="display: inline-block; width:200px;">
+        Select the ADC sampling frequency.<br>
+        If you want to change the value after pressing the Connect button,<br>
+        first press the Disconnect button to disconnect, then press the Connect button again.<br>
+        Note that the settings made after pressing the Connect button for the first time are cleared internally by the ESP32<br>
+        when you press the Connect button for the second time,so you will need to set them again.<br>
+      </span>
+      <select id="manualSample" name="manualSample" style="width: 60px; height: 21px;">
+        <option value="32">32</option>
+        <option value="64">64</option>
+        <option value="128">128</option>
+        <option value="256" selected>256</option>
+        <option value="512">512</option>
+        <option value="1024">1024</option>
+      </select>
+    </span>
+    <label>Chirp Count:</label>
+    <input id="manualChirp" type="number" value="16" min="16" max="4096" step="16" style="width:60px;">
+    <!-- <button id="sendParamsBtn" onclick="sendParams()">Send Params</button>-->
+  <!-- </div> -->
+
+  <button id="clearLog" style="margin-left: 12px;">Clear Log</button>
+
+  <pre id="log" style="background:#eee; padding:1em; height:70px; overflow: auto; resize: vertical; min-height:50px; max-height:400px;"></pre>
+
+  <div id="tabbuttons">
+    <button class="tabbtn active" onclick="switchTab('tab1', this)">GPIO, Read/Write</button>
+    <button class="tabbtn" onclick="switchTab('tab2', this)">Chirp Settings</button>
+    <button class="tabbtn" onclick="switchTab('tab3', this)">ADC Raw Data</button>
+    <!-- <button class="tabbtn" onclick="switchTab('tab4', this)">FFT Data</button> -->
+    <!-- <button class="tabbtn" onclick="switchTab('tab5', this)">Miscellaneous</button> -->
+    <!-- <button class="tabbtn" onclick="switchTab('tab6', this)">Setting</button> -->
+    <!-- <button class="tabbtn" onclick="switchTab('tab7', this)">Example</button> -->
+  </div>
+
+  <div id="tab1" class="tab active">
+    <h2 style="font-size: 18px; font-weight: normal;">GPIO Control</h2>
+    <button id="pdn_high" onclick="sendSerialCommand('PDN H')">PDN High</button>
+    <button id="pdn_low" onclick="sendSerialCommand('PDN L')">PDN Low</button>
+    <button id="rstn_high" onclick="sendSerialCommand('RSTN H')">RSTN High</button>
+    <button id="rstn_low" onclick="sendSerialCommand('RSTN L')">RSTN Low</button>
+    <button id="exec_high" onclick="sendSerialCommand('EXEC H')">EXEC High</button>
+    <button id="exec_low" onclick="sendSerialCommand('EXEC L')">EXEC Low</button>
+
+    <h2 style="font-size: 18px; font-weight: normal;">Register Access</h2>
+    <label>Page:</label> <input id="reg_page" value="0" size="4">
+    <label>Addr:</label> <input id="reg_addr" value="0x01" size="4">
+    <label>Value:</label> <input id="reg_value" value="0x00" size="4">
+
+    <button onclick="readRegister()">Read Reg</button>
+    <button onclick="writeRegister()">Write Reg</button>
+
+    <h2 style="font-size: 18px; font-weight: normal;">Block Read</h2>
+    <label>Page:</label> <input id="blk_page" value="0" size="4">
+    <label>Start Addr:</label> <input id="blk_start" value="0x00" size="4">
+    <label>Count:</label> <input id="blk_count" value="0x09" size="4">
+    <button onclick="readBlock()">Read Block</button>
+
+    <h2 style="font-size: 18px; font-weight: normal;">Load Config file</h2>
+    <label>Select config file:</label>
+    <button onclick="loadConfigFile()">Select</button>
+  </div>
+
+  <div id="tab2" class="tab">
+    <h2 style="font-size: 18px; font-weight: normal;">Chirp Parameter Setting</h2>
+
+    <button onclick="setChirp()">Set Chirp</button>
+    <button onclick="getChirp()">Get Chirp</button>
+
+    <div style="display: flex; gap: 20px; margin-top: 12px;">
+      <!-- Left side: Input area -->
+      <div style="flex: 1; border-right: 2px solid #ccc; padding-right: 20px;">
+          <label>SFSWEEPA (GHz):</label><input id="sfsweepa" value="-5.000" style="width: 50px;"><br>
+          <label>SFCWA "From" (GHz):</label><input id="sfcwa" value="64.000" style="width: 50px;"><br>
+          <label>SWAIT1A (us):</label><input id="swait1a" value="3.2125" style="width: 50px;"><br>
+          <label>STM1A (us):</label><input id="stm1a" value="5.4625" style="width: 50px;"><br>
+          <label>SWAIT2A (us):</label><input id="swait2a" value="0.0125" style="width: 50px;"><br>
+          <label>STM2A (us):</label><input id="stm2a" value="0.0125" style="width: 50px;"><br>
+          <label>CWAITA (us):</label><input id="cwait1a" value="0.5000" style="width: 50px;"><br>
+          <!-- <label>Chirp Count:</label><input id="chirpcount" type="number" value="16" min="16" step="16" style="width: 50px;" readonly class="readonly"><br>-->
+          <label>Chirp Count:</label><input id="chirpcount" type="number" value="16" min="16" max="4096" step="16" style="width: 50px;" readonly class="readonly"><br>
+          <label>Trigger Period (ms):</label><input id="trig_ms" value="10" style="width: 50px;"><br>
+
+          <label>ADC Sampling Fs (MHz):</label><br>
+          <input type="radio" name="adcfs" value="53.333" checked> 53.333
+          <input type="radio" name="adcfs" value="20.000"> 20.000<br>
+
+          <label>IF Bandwidth (MHz):</label><br>
+          <input type="radio" name="ifbw" value="20" checked> 20
+          <input type="radio" name="ifbw" value="10" disabled> 10
+          <input type="radio" name="ifbw" value="7.5" disabled> 7.5<br>
+
+          <label>Sampling data (point):</label><br>
+          <input type="radio" name="adfspta" value="32" disabled class="readonly"> 32
+          <input type="radio" name="adfspta" value="64" disabled class="readonly"> 64
+          <input type="radio" name="adfspta" value="128" disabled class="readonly"> 128
+          <input type="radio" name="adfspta" value="256" disabled class="readonly" checked> 256
+          <input type="radio" name="adfspta" value="512" disabled class="readonly"> 512
+          <input type="radio" name="adfspta" value="1024" disabled class="readonly"> 1024<br>
+      </div>
+
+      <!-- Right side: Calcuration area -->
+      <div style="flex: 1; border-right: 2px solid #ccc; padding: 0 20px;">
+          <label>"To" Frequency (GHz):</label><input id="tofreq" style="width: 50px;" class="readonly" readonly><br>
+          <label>Chirp Slope (GHz/us):</label><input id="slope" style="width: 50px;" class="readonly" readonly><br>
+          <label>Chirp Cycle (us):</label><input id="chp_cycle" style="width: 50px;" class="readonly" readonly><br>
+          <label>Chirp Total Time (ms):</label><input id="chirptotal" style="width: 50px;" class="readonly" readonly><br>
+          <label>Trigger Freq (Hz):</label><input id="trigfreq" style="width: 50px;" class="readonly" readonly><br>
+          <label>ADC Sampling Time (us):</label><input id="adcts" style="width: 50px;" class="readonly" readonly><br>
+          <label>STM1A - Tsamp - CWAITA (us):</label><input id="stdelta" style="width: 50px;" class="readonly" readonly><br>
+          <label>Effective Chirp BW (GHz):</label><input id="efbw" style="width: 50px;" class="readonly" readonly><br>
+          <label>Range Resolution (cm):</label><input id="rangeres" style="width: 50px;" class="readonly" readonly><br>
+          <label>IFBW / ADCFs:</label><input id="ifbw_adcfs" style="width: 50px;" class="readonly" readonly><br>
+          <label>Max Distance (m):</label><input id="maxdist" style="width: 50px;" class="readonly" readonly><br>
+          <label>Wavelength (mm):</label><input id="wavelength" style="width: 50px;" class="readonly" readonly><br>
+          <label>Cycle time per Chirp (us):</label><input id="cyctimechirp" style="width: 50px;" class="readonly" readonly><br>
+          <label>Max Velocity (m/s):</label><input id="maxvel" style="width: 50px;" class="readonly" readonly><br>
+          <label>Velocity Resolution (m/s):</label><input id="velres" style="width: 50px;" class="readonly" readonly><br>
+      </div>
+
+      <div style="flex: 1; padding-left: 20px; text-align: center;">
+          <img src="chirp_set.gif" alt="Chirp Set Diagram" style="max-width: 100%;">
+      </div>
+
+    </div>
+  </div>
+
+  <div id="tab3" class="tab">
+      <h2 style="font-size: 18px; font-weight: normal;">ADC Raw Data Readout</h2>
+
+      <button id="tcp_connect">Setup</button>
+
+      <!-- <label>Samples:</label> -->
+      <!-- <input id="sampleCount" type="number" value="256" min="1" style="width:60px;" readonly class="readonly"> -->
+      <label style="margin-left: 20px;">Frames:</label>
+      <input id="frameCount" type="number" value="5" min="0" style="width:60px;">
+
+      <label><input type="checkbox" id="saveBin"> binary (.bin)</label>
+      <label>
+
+        <span class="tooltip-wrapper">
+          <label>
+            <input type="checkbox" id="stripOverhead">
+            No Header/Trailer
+          </label>
+          <span class="tooltip-text">
+            -Removes the 5-byte header<br>
+             and 9-byte trailer from each frame<br><br>
+            -Only valid for binary saving.<br>
+          </span>
+        </span>
+        
+      </label>
+      <label style="margin-left: 8px;">
+        <input type="checkbox" id="saveCsv" checked> CSV (.csv)
+      </label>
+
+      <label><input type="radio" name="csv_format" id="csv_vertical" value="vertical" checked> V.</label>
+      <label><input type="radio" name="csv_format" id="csv_horizontal" value="horizontal"> H.</label>
+
+      <span class="tooltip-wrapper" style="margin-left: 20px;">
+        <label>
+          <input type="checkbox" id="FixedDataOutput">
+          FixedDataOutput (P.0/0x10[6])
+        </label>
+        <span class="tooltip-text">
+          -Check this box when you want to set<br>
+           the output data from the ADC as fixed data.<br>
+           Set whether to use increment output or<br>
+           PN9 individually in the register.
+        </span>
+      </span>
+
+      <button id="tcp_start" disabled style="margin-left: 20px;">Start</button>
+      <button id="tcp_stop" disabled>Stop</button>
+
+      <button id="clearTcpLog" style="float: right;">Clear Log</button><br>
+      <pre id="tcp_log" style="background:#f0f0f0; height:200px; overflow-y:auto; resize: vertical; border:1px solid #ccc; padding:8px; margin-top:8px;"></pre>
+  </div>
+
+  <div id="tab4" class="tab">
+      <h2 style="font-size: 18px; font-weight: normal;">FFT Data Readout</h2>
+      <!-- FFT mode connect button -->
+      <button id="fft_connect">Setup</button>
+      <label style="margin-left: 20px;">Frames:</label>
+      <input id="fft_frameCount" type="number" value="5" min="0" style="width:60px;">
+      <label><input type="checkbox" id="saveBin_fft"> binary (.bin)</label>
+      <span class="tooltip-wrapper">
+        <label><input type="checkbox" id="stripOverhead_fft"> No Header/Trailer</label>
+        <span class="tooltip-text">
+          -Removes the 5-byte header<br>
+            and 9-byte trailer from each frame<br><br>
+          -Only valid for binary saving.<br>
+        </span>
+      </span>
+      <label style="margin-left: 8px;"><input type="checkbox" id="saveCsv_fft" checked> CSV (.csv)</label>
+      <label>
+        <input type="radio" name="csv_format_fft" id="csv_vertical_fft" value="vertical" checked> V.
+      </label>
+      <label>
+        <input type="radio" name="csv_format_fft" id="csv_horizontal_fft" value="horizontal"> H.
+      </label>
+      <label style="margin-left: 8px;">
+        <input type="checkbox" id="savePowerPhase_fft"> Power/Phase
+      </label>
+      <button id="fft_start" disabled style="margin-left: 20px;">Start</button>
+      <button id="fft_stop" disabled>Stop</button>
+      <button id="clearFftLog" style="margin-bottom:4px; float: right;">Clear Log</button><br>
+      <pre id="fft_log" style="background:#f0f0f0; height:200px; overflow-y:auto; resize: vertical; border:1px solid #ccc; padding:8px; margin-top:8px;"></pre>
+  </div>
+
+  <div id="tab5" class="tab">
+    <h2 style="font-size: 18px; font-weight: normal;">Miscellaneous Control</h2>
+
+    <button onclick="setMisc()">Set</button>
+    <button onclick="getMisc()">Get</button>
+
+    <div style="display: flex; gap: 20px; align-items: flex-start;">
+
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>
+          <span class="tooltip-wrapper"> 
+            STBY to TRX Time
+            <span class="tooltip-text">
+              The time between the transition from Standby State to TRX State
+            </span>   
+          </span> 
+        </legend>
+        <label for="stby2trx_select">Select duration:</label><br>
+        <select id="stby2trx_select" name="stby2trx_select" style="width: 100%;">
+          <option value="1" selected>1us</option>
+          <option value="25">25us</option>
+          <option value="50">50us</option>
+          <option value="100">100us</option>
+        </select>
+      </fieldset>
+
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>TRXREJECT_DIS</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput"> Error_Ignored
+          <span class="tooltip-text">If checked, it will be able to transition to TRX state even if there is an error during the transition.</span>
+        </label>
+      </fieldset>
+
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>
+          <span class="tooltip-wrapper"> 
+            AUTOSTBY
+            <span class="tooltip-text">
+              Automatic state transition setting after completion of modulation operation
+            </span>   
+          </span> 
+        </legend>
+        <label for="stby2trx_select">Select duration:</label><br>
+        <select id="stby2trx_select" name="stby2trx_select" style="width: 100%;">
+          <option value="1" selected>No transition (TRX State remain)</option>
+          <option value="2">Transition to Standby State</option>
+          <option value="3">Transition to Sleep State</option>
+          <option value="4">Transition to Low Power State</option>
+        </select>
+      </fieldset>
+
+    </div>
+  </div>
+
+  <div id="tab6" class="tab">
+    <h2 style="font-size: 18px; font-weight: normal;">Setting</h2>
+
+    <button onclick="setSetting()">Set</button>
+    <button onclick="getSetting()">Get</button>
+
+    <div style="display: flex; gap: 20px; align-items: flex-start;">
+
+    </div>
+
+  </div>
+
+
+  <div id="tab7" class="tab">
+    <h2 style="font-size: 18px; font-weight: normal;">Example</h2>
+
+    <div style="display: flex; gap: 20px; align-items: flex-start;">
+      <fieldset style="margin: 10px; padding: 10px; width: 250px;">
+        <legend>
+          <span class="tooltip-wrapper"> 
+            EXAMPLE_RADIO
+            <span class="tooltip-text">The time between the transition from Standby State to TRX State</span>   
+          </span> 
+        </legend>   
+          <label><input type="radio" name="stby2trx_rdo" id="stby2trx_rdo_00" value="1us" checked> 1us</label>
+          <label><input type="radio" name="stby2trx_rdo" id="stby2trx_rdo_01" value="25us"> 25us</label>
+          <label><input type="radio" name="stby2trx_rdo" id="stby2trx_rdo_10" value="50us"> 50us</label>
+          <label><input type="radio" name="stby2trx_rdo" id="stby2trx_rdo_11" value="100us"> 100us</label>
+      </fieldset>
+
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>
+          <span class="tooltip-wrapper"> 
+            STBY to TRX Time
+            <span class="tooltip-text">
+              The time between the transition from Standby State to TRX State
+            </span>   
+          </span> 
+        </legend>
+        <label for="stby2trx_select">Select duration:</label><br>
+        <select id="stby2trx_select" name="stby2trx_select" style="width: 100%;">
+          <option value="1us" selected>1us</option>
+          <option value="25us">25us</option>
+          <option value="50us">50us</option>
+          <option value="100us">100us</option>
+        </select>
+      </fieldset>
+
+
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>EX_TEXTBOXA</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput"> EX_TEXTBOXA1
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+      </fieldset>
+
+      <fieldset class="circle_square_fieldset" style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>EX_TEXTBOXB</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput"> EX_TEXTBOXB1
+          <input type="checkbox" id="FixedDataOutput2"> EX_TEXTBOXB2
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+        <input type="checkbox" id="FixedDataOutput3"> EX_TEXTBOXB3
+      </fieldset>
+
+      <fieldset class="circle_fieldset" style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>EX_TEXTBOXC</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput4"> EX_TEXTBOXC1
+          <input type="checkbox" id="FixedDataOutput5"> EX_TEXTBOXC2
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+        <input type="checkbox" id="FixedDataOutput6"> EX_TEXTBOXC3
+      </fieldset>
+    </div>
+
+    <div style="display: flex; gap: 20px; align-items: flex-start;">
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>EX_BOXD</legend>
+        <label class="tooltip-wrapper">
+          <label>EX_BOXD2:</label>
+          <input id="frameCount" type="number" value="100" min="0" max="255" style="width:60px;">
+          <label>EX_BOXD3:</label>
+          <input id="frameCount" type="number" value="100" min="0" max="250" step="10" style="width:60px;">
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+      </fieldset>
+
+      <fieldset style="margin: 10px; padding: 10px; width: 250px;">
+        <legend>EX_BOXE</legend>
+
+        <label class="tooltip-wrapper">
+          <label for="frameSlider">EX_BOXEs: <span id="frameCountDisplay">100</span></label><br>
+          <input
+            type="range"
+            id="frameSlider"
+            min="0"
+            max="250"
+            step="10"
+            value="100"
+            style="width: 100%;"
+          >
+          <span class="tooltip-text">
+            Use this slider to select the number of frames (step 10)
+          </span>
+        </label>
+      </fieldset>
+
+
+
+      <fieldset style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>STBY2TRX_DUR</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput"> STBY2TRX_DUR
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+      </fieldset>
+
+      <fieldset class="circle_square_fieldset" style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>STBY2TRX_DUR</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput"> STBY2TRX_DUR
+          <input type="checkbox" id="FixedDataOutput2"> STBY2TRX_DUR2
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+        <input type="checkbox" id="FixedDataOutput3"> STBY2TRX_DUR3
+      </fieldset>
+
+      <fieldset class="circle_fieldset" style="margin: 10px; padding: 10px; width: 150px;">
+        <legend>STBY2TRX_DUR</legend>
+        <label class="tooltip-wrapper">
+          <input type="checkbox" id="FixedDataOutput4"> STBY2TRX_DUR4
+          <input type="checkbox" id="FixedDataOutput5"> STBY2TRX_DUR5
+          <span class="tooltip-text">Check this box when you want to set</span>
+        </label>
+        <input type="checkbox" id="FixedDataOutput6"> STBY2TRX_DUR6
+      </fieldset>
+    </div>
+  </div>
+
+  <div id="progressPopup" style="display:none; position:fixed; top:40%; left:50%; width:500px; transform:translate(-50%,-50%); background:#fff; padding:20px; border:1px solid #aaa; border-radius:10px; box-shadow:0 0 10px #999; z-index:9999;">
+    <p id="progressMessage">📂 Reading file settings...</p>
+    <div style="width:100%; background:#eee; border-radius:5px;">
+      <div id="progressBar" style="width:0%; height:20px; background:#4caf50; border-radius:5px;"></div>
+    </div>
+  </div>
+
+  <script>
+    let port;
+    let reader;
+    const log = document.getElementById('log');
+    let progressInterval;
+
+    function showProgressPopup(msg) {
+        const msgElem = document.getElementById("progressMessage");
+        if (msg && msgElem.textContent !== msg) {
+            msgElem.textContent = msg;
+        }
+        document.getElementById("progressPopup").style.display = "block";
+        updateProgressBar(0);
+    }
+
+    function hideProgressPopup() {
+      document.getElementById("progressPopup").style.display = "none";
+    }
+
+    function updateProgressBar(percent) {
+      document.getElementById("progressBar").style.width = percent + "%";
+    }
+
+    function appendLog(text) {
+      log.textContent += text + '\n';
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function resetChirpUI() {
+      document.getElementById("sfsweepa").value = "-5.000";
+      document.getElementById("sfcwa").value = "64.000";
+      document.getElementById("stm1a").value = "5.4625";
+      document.getElementById("swait1a").value = "3.2125";
+      document.getElementById("swait2a").value = "0.0125";
+      document.getElementById("stm2a").value = "0.0125";
+      document.getElementById("cwait1a").value = "0.5000";
+      document.getElementById("trig_ms").value = "10";
+      document.querySelector('input[name="adcfs"][value="53.333"]').checked = true;
+      document.querySelector('input[name="ifbw"][value="20"]').checked = true;
+      document.querySelector('input[name="ifbw"][value="10"]').disabled = true;
+      document.querySelector('input[name="ifbw"][value="7.5"]').disabled = true;
+      chirp_set();
+    }
+    function resetAdcRawDataUI() {
+      document.getElementById("frameCount").value = "5";
+      document.getElementById("saveBin").checked = false;
+      document.getElementById("stripOverhead").checked = false;
+      document.getElementById("saveCsv").checked = true;
+      document.getElementById("csv_vertical").checked = true;
+      document.getElementById("csv_horizontal").checked = false;
+      document.getElementById("FixedDataOutput").checked = false;
+      
+      const formatRadios = document.querySelectorAll('input[name="csv_format"]');
+      const csvCheckbox = document.getElementById("saveCsv");
+      formatRadios.forEach(rb => rb.disabled = !csvCheckbox.checked);
+    }
+    function resetFFTUI() {
+      document.getElementById("fft_frameCount").value = "5";
+      document.getElementById("saveBin_fft").checked = false;
+      document.getElementById("stripOverhead_fft").checked = false;
+      document.getElementById("saveCsv_fft").checked = true;
+      document.getElementById("csv_vertical_fft").checked = true;
+      document.getElementById("csv_horizontal_fft").checked = false;
+      document.getElementById("savePowerPhase_fft").checked = false;
+
+      const formatRadiosFft = document.querySelectorAll('input[name="csv_format_fft"]');
+      const csvCheckboxFft = document.getElementById("saveCsv_fft");
+      formatRadiosFft.forEach(rb => rb.disabled = !csvCheckboxFft.checked);
+    }    
+    function resetLogs() {
+      document.getElementById("log").textContent = "";
+      document.getElementById("tcp_log").textContent = "";
+      document.getElementById("fft_log").textContent = "";
+    }    
+
+    document.getElementById('connect').onclick = async () => {
+      try {
+        resetChirpUI();
+        resetAdcRawDataUI();
+        resetFFTUI();
+        resetLogs();
+
+        // Select port
+        port = await navigator.serial.requestPort();
+
+        // Open port for send BOOT command, then close port
+        await port.open({ baudRate: 115200 });
+        await sendSerialCommand('BOOT');
+        await port.close();
+
+        document.getElementById('connect').disabled = true;
+
+        appendLog("🚀 Initialize and boot up ESP32");
+
+        // popup
+        showProgressPopup("⏱️Initializing ESP32, please wait...");
+        let progress = 0;
+        progressInterval = setInterval(() => {
+          progress += 1;
+          updateProgressBar(progress * 100 / 11);
+        }, 1000);
+
+        await new Promise(r => setTimeout(r, 6000)); // wait 11 seconds
+        //clearInterval(progressInterval);
+        //hideProgressPopup();
+
+        //appendLog("🚀 Finish initialize and boot up");
+
+        await port.open({ baudRate: 115200 }); // open port
+
+        reader = port.readable.getReader();
+        //document.getElementById('connect').disabled = true;
+        //document.getElementById('disconnect').disabled = false;
+
+        const textDecoder = new TextDecoder();
+        let buffer = "";
+
+        await sendParams();
+        await new Promise(r => setTimeout(r, 5000));
+        clearInterval(progressInterval);
+        hideProgressPopup();
+
+        appendLog("🚀 Finish initialize and boot up");
+
+        document.getElementById('disconnect').disabled = false;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += textDecoder.decode(value, { stream: true });
+
+          let lines = buffer.split("\n");
+          buffer = lines.pop();
+
+          for (const line of lines) {
+              const trimmed = line.trim();
+              if (/^[0-9A-Fa-f]{2}$/.test(trimmed)) {
+                  appendLog("0x" + trimmed.toUpperCase());
+                  document.getElementById("reg_value").value = "0x" + trimmed.toUpperCase();
+
+                  document.dispatchEvent(new CustomEvent("reg_read_done", {
+                      detail: "0x" + trimmed.toUpperCase()
+                  }));
+
+              } else {
+                  appendLog(trimmed); // Log etc. (ex.OK)
+              }
+          }
+        }
+
+      } catch (err) {
+        hideProgressPopup();
+        appendLog("❌ " + err);
+      }
+    };
+
+
+    let paramSent = false;
+
+
+    document.getElementById('disconnect').onclick = async () => {
+        try {
+            if (reader) {
+            await reader.cancel();
+            await reader.releaseLock();
+            reader = null;
+            }
+            if (port) {
+            await port.close();
+            port = null;
+            }
+            appendLog("🔌 Disconnected");
+        } catch (e) {
+            appendLog("⚠️ Disconnect error: " + e);
+        }
+        document.getElementById('connect').disabled = false;
+        document.getElementById('disconnect').disabled = true;
+
+        paramSent = false;
+        document.getElementById("manualSample").disabled = false;
+        document.getElementById("manualChirp").disabled = false;
+        //document.getElementById("sendParamsBtn").disabled = false;        
+
+        hideProgressPopup();
+        clearInterval(progressInterval);        
+        
+    };
+
+    document.getElementById("clearLog").onclick = () => {
+      document.getElementById("log").textContent = "";
+    };
+
+    document.getElementById("clearTcpLog").onclick = () => {
+      document.getElementById("tcp_log").textContent = "";
+    };
+
+    document.getElementById("clearFftLog").onclick = () => {
+      document.getElementById("fft_log").textContent = "";
+    };
+    
+    async function processSingleCommand(line) {
+
+      //Delay control
+      if (line.toUpperCase().startsWith('DELAY')) {
+        const [, delayStr] = line.split(/\s+/);
+        const delay = parseInt(delayStr);
+        //appendLog("DELAY ${delay}ms");
+        //await sendSerialCommand("DELAY " + delay); //Not send ESP32P4
+        await new Promise(r => setTimeout(r, 10)); // Wait just on PC
+        return;
+      }
+
+      // GPIO control（PDN/RSTN/EXEC）
+      if (line === 'PDN HIGH') return await sendSerialCommand('PDN H');
+      if (line === 'PDN LOW')  return await sendSerialCommand('PDN L');
+      if (line === 'RSTN HIGH') return await sendSerialCommand('RSTN H');
+      if (line === 'RSTN LOW')  return await sendSerialCommand('RSTN L');
+      if (line === 'EXEC HIGH') return await sendSerialCommand('EXEC H');
+      if (line === 'EXEC LOW')  return await sendSerialCommand('EXEC L');
+
+      // Register Read Write（W / R / PR）
+      const tokens = line.split('#')[0].trim().split(/\s+/);
+      const cmdType = tokens[0];
+
+      if ((cmdType === 'W' || cmdType === 'R' || cmdType === 'PR') && tokens.length >= 3) {
+        const args = tokens.slice(1).map(toHex2);
+        const converted = [cmdType, ...args].join(' ');
+        appendLog("Send command: " + converted);
+        await sendSerialCommand(converted);
+        await new Promise(r => setTimeout(r, 10));
+        return;
+      }
+    }
+
+    function loadConfigFile() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.txt';
+
+        input.onchange = async (e) => {
+            const file = e.target.files[0];
+            let configLines = [];
+            let insideBlock = false;          
+            if (!file) return;
+
+            const text = await file.text();
+            const lines = text.split(/\r?\n/);
+
+            console.log("📂 Start Read file:", file.name);
+
+            for (let raw of lines) {
+              const line = raw.trim();
+              if (line === '' || line.startsWith('#')) continue;
+
+              if (line === "LOAD_FILE_START") {
+                insideBlock = true;
+                configLines = [];
+                appendLog("📂 Start loading the configuration file.");
+                continue;
+              }
+
+              if (line === "LOAD_FILE_DONE") {
+                insideBlock = false;
+                showProgressPopup("⏱️ Loading configuration file, please wait...");
+
+                const total = configLines.length;
+                let current = 0;
+
+                for (const cmd of configLines) {
+                  await processSingleCommand(cmd);
+                  current++;
+                  updateProgressBar(Math.floor((current / total) * 100));
+                }
+
+                hideProgressPopup();
+                appendLog("📂 The configuration file has been loaded.");
+                continue;
+              }
+
+              if (insideBlock) {
+                configLines.push(line);
+              }
+            }
+
+        };
+
+        input.click();
+    }    
+
+    function toHex2(input) {
+      const str = String(input).trim();
+      let val = str.startsWith("0x") || str.startsWith("0X")
+          ? parseInt(str, 16)
+          : parseInt(str, 10);
+
+      if (isNaN(val) || val < 0 || val > 255) {
+        console.warn("⚠️ toHex2: Invalid input", input);
+        return "00";
+      }
+
+      return val.toString(16).toUpperCase().padStart(2, '0');
+    }
+
+    /*function toHex2(str) {
+      const val = str.startsWith("0x") || str.startsWith("0X")
+          ? parseInt(str, 16)
+          : parseInt(str, 10);
+      return val.toString(16).toUpperCase().padStart(2, '0');
+    }*/
+    
+    function switchTab(tabId, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    document.querySelectorAll('.tabbtn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    }
+    
+    async function sendSerialCommand(text) {
+        const writer = port.writable.getWriter();
+        await writer.write(new TextEncoder().encode(text + '\n'));
+        writer.releaseLock();
+        if (text.startsWith("W") || text.startsWith("EXEC") || text.startsWith("PDN") || text.startsWith("RSTN")) {
+            await sleep(200);
+        }
+    }
+
+    async function readRegister() {
+        const page = parseToHex2(document.getElementById('reg_page').value);
+        const addr = parseToHex2(document.getElementById('reg_addr').value);
+        await sendSerialCommand(`R ${page} ${addr}`);
+    }
+
+    async function writeRegister() {
+        const page = parseToHex2(document.getElementById('reg_page').value);
+        const addr = parseToHex2(document.getElementById('reg_addr').value);
+        const value = parseToHex2(document.getElementById('reg_value').value);
+
+        const command = `W ${page} ${addr} ${value}`;
+        console.log("Send:", JSON.stringify(command));
+        await sendSerialCommand(command);
+    }
+
+    function parseToHex2(input) {
+    input = input.trim().toLowerCase();
+    let num;
+    if (input.startsWith("0x")) {
+        num = parseInt(input, 16);
+    } else {
+        num = parseInt(input, 10);
+    }
+    if (isNaN(num) || num < 0 || num > 255) {
+        alert(`Invalid input: ${input}`);
+        return "00";
+    }
+    return num.toString(16).toUpperCase().padStart(2, '0');
+    }
+
+    async function readBlock() {
+        const page = parseToHex2(document.getElementById('blk_page').value);
+        const start = parseToHex2(document.getElementById('blk_start').value);
+        const count = parseToHex2(document.getElementById('blk_count').value);
+        await sendSerialCommand(`PR ${page} ${start} ${count}`);
+    }
+
+    function chirp_set() {
+      const c = 299792458; // light speed [m/s]
+      const sfsweepaBox = document.getElementById("sfsweepa");
+      let sfsweepa = parseFloat(sfsweepaBox.value);
+      const sfcwaBox = document.getElementById("sfcwa");
+      let sfcwa = parseFloat(sfcwaBox.value);
+      let stm1a = parseFloat(document.getElementById("stm1a").value);
+      let swait1a = parseFloat(document.getElementById("swait1a").value);
+      let swait2a = parseFloat(document.getElementById("swait2a").value);
+      let stm2a   = parseFloat(document.getElementById("stm2a").value);
+      let trig_ms = parseFloat(document.getElementById("trig_ms").value);
+      let cwait1a = parseFloat(document.getElementById("cwait1a").value);
+      let adfspta = getADFSpoints();
+      let adcfs = getADCfs();
+      let ifbw = getIFBW();
+
+      let tofreq = sfcwa + sfsweepa;
+      let slope = sfsweepa / stm1a;
+      let cycle = swait1a + stm1a + swait2a + stm2a;
+      let trigfreq = 1000.0 / trig_ms;
+      let adcts = adfspta / adcfs;
+      let stdelta = stm1a - adcts - cwait1a;
+      let efbw = Math.abs(sfsweepa) * (adcts / stm1a);
+      let rangeres = (c / (2 * efbw * 1e9)) * 100;
+      let ifbw_adcfs = ifbw / adcfs;
+      let maxdist = rangeres * (adfspta) * ifbw_adcfs / 100;
+      let wavelength = (c / (((sfcwa + tofreq) / 2) * 1e9)) * 1000;
+      let cyctimechirp = cycle;
+      //let chirpcount = parseInt(document.getElementById("chirpcount").value);
+      let chirpcount = parseInt(document.getElementById("manualChirp").value);
+      let chirptotal = (cyctimechirp * chirpcount) / 1000;
+
+      const velresBox = document.getElementById("velres");
+      const maxvelBox = document.getElementById("maxvel");
+
+      let velres = ((wavelength * 1e-3) / (2 * cyctimechirp * 1e-6 * chirpcount));
+      //let maxvel = ((wavelength * 1e-3) / (4 * cyctimechirp * 1e-6));
+      let maxvel = ((wavelength * 1e-3) / (4 * cyctimechirp * 1e-6)) / 16;
+
+      if (chirpcount === 16) {
+        velresBox.value = "N/A";
+        maxvelBox.value = "N/A";
+      } else {
+        let velres = ((wavelength * 1e-3) / (2 * cyctimechirp * 1e-6 * chirpcount));
+        let maxvel = ((wavelength * 1e-3) / (4 * cyctimechirp * 1e-6)) / 16;
+        velresBox.value = velres.toFixed(3);
+        maxvelBox.value = maxvel.toFixed(3);
+      }
+
+
+      const tofreqBox = document.getElementById("tofreq");
+      tofreqBox.value = tofreq.toFixed(3);
+      document.getElementById("slope").value = slope.toFixed(3);
+      document.getElementById("chp_cycle").value = cycle.toFixed(3);
+      document.getElementById("trigfreq").value = trigfreq.toFixed(3);
+      document.getElementById("adcts").value = adcts.toFixed(3);
+      const stdeltaBox = document.getElementById("stdelta");
+      stdeltaBox.value = stdelta.toFixed(3);
+      document.getElementById("efbw").value = efbw.toFixed(3);
+      document.getElementById("rangeres").value = rangeres.toFixed(3);
+      document.getElementById("ifbw_adcfs").value = ifbw_adcfs.toFixed(3);
+      document.getElementById("maxdist").value = maxdist.toFixed(3);
+      document.getElementById("wavelength").value = wavelength.toFixed(3);
+      document.getElementById("cyctimechirp").value = cyctimechirp.toFixed(3);
+      //document.getElementById("maxvel").value = maxvel.toFixed(3);
+      //document.getElementById("velres").value = velres.toFixed(3);
+      document.getElementById("chirptotal").value = chirptotal.toFixed(3);
+
+      //制約はまだ追加できるが、ひとまずここまで
+      if (sfsweepa < -7 || sfsweepa > 7) {
+        sfsweepaBox.classList.add("warning");
+      } else {
+        sfsweepaBox.classList.remove("warning");
+      }
+
+      if (sfcwa < 57 || sfcwa > 64) {
+        sfcwaBox.classList.add("warning");
+      } else {
+        sfcwaBox.classList.remove("warning");
+      }      
+
+      if (tofreq < 57 || tofreq > 64) {
+        tofreqBox.classList.add("warning");
+      } else {
+        tofreqBox.classList.remove("warning");
+      } 
+
+      if (stdelta < 0) {
+        stdeltaBox.classList.add("warning");
+      } else {
+        stdeltaBox.classList.remove("warning");
+      }
+
+      //const chirpInput = document.getElementById("chirpcount");
+      const chirpInput = document.getElementById("manualChirp");
+      chirpInput.addEventListener('input', () => {
+          const val = parseInt(chirpInput.value);
+          if (isNaN(val) || val % 16 !== 0) {
+              // 16の倍数でない場合、警告スタイルを適用
+              chirpInput.classList.add("warning");
+          } else {
+              chirpInput.classList.remove("warning");
+          }
+      });
+      /*const sampleInput = document.getElementById("sampleCount");
+      sampleInput.addEventListener('input', () => {
+          const val = parseInt(sampleInput.value);
+          const allowed = [32, 64, 128, 256];
+          if (!allowed.includes(val)) {
+              sampleInput.classList.add("warning");
+          } else {
+              sampleInput.classList.remove("warning");
+          }
+      });*/
+
+    }
+
+    function usToSteps(us) {
+        return Math.ceil((us / 0.0125) -1);
+    }
+
+    /*function toHex2(val) {
+        const num = Number(val);
+        if (isNaN(num) || num < 0 || num > 255) {
+            console.warn("⚠️ toHex2: Invalid input", val);
+            return "00";
+        }
+        return num.toString(16).toUpperCase().padStart(2, "0");
+    }*/
+
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    //let paramSent = false;
+
+    document.getElementById("manualChirp").addEventListener("input", () => {
+      const manualChirpValue = parseInt(document.getElementById("manualChirp").value);
+      document.getElementById("chirpcount").value = manualChirpValue;
+    });    
+
+    document.getElementById("manualSample").addEventListener("change", () => {
+      const selectedValue = document.getElementById("manualSample").value;
+      const radios = document.getElementsByName("adfspta");
+      const sample = parseInt(document.getElementById("manualSample").value);
+      const adfspta_Code = {32: 0x00, 64: 0x01, 128: 0x02, 256: 0x03, 512: 0x04, 1024: 0x05}[sample];
+      
+      for (const radio of radios) {
+        radio.checked = (radio.value === selectedValue);
+      }
+      chirp_set();
+    });
+
+    async function sendParams() {
+      if (paramSent) {
+        appendLog("⚠️ 既に送信済みです");
+        return;
+      }
+
+      const sample = parseInt(document.getElementById("manualSample").value);
+      const chirp = parseInt(document.getElementById("manualChirp").value);
+      const chirpMult = Math.floor(chirp / 16);
+      const cmd = `SET_PARAM ${sample} ${chirpMult}`;
+
+      await sendSerialCommand(cmd);
+      appendLog("📤 " + cmd);
+
+      paramSent = true;
+
+      // テキストボックスとボタンを無効化
+      document.getElementById("manualSample").disabled = true;
+      document.getElementById("manualChirp").disabled = true;
+      //document.getElementById("sendParamsBtn").disabled = true;
+    }
+    
+    async function getChirp() {
+
+        const trigReg = await readRegisterValue("00", "0D");
+        document.getElementById("trig_ms").value = (trigReg + 1) * 10;
+
+        const chirpReg = await readRegisterValue("00", "35");
+        document.getElementById("chirpcount").value = (chirpReg + 1) * 16;
+
+        const sfsweepa_sign = await readRegisterValue("00", "2F");
+        const sfsweepa_val = await readRegisterValue("00", "30");
+        const sfsweepa = sfsweepa_sign === 0
+            ? (sfsweepa_val * 40) / 1000
+            : ((sfsweepa_val - 256) * 40) / 1000;
+        document.getElementById("sfsweepa").value = sfsweepa.toFixed(3);
+
+        const sfcwa_high = await readRegisterValue("00", "1A");
+        const sfcwa_low = await readRegisterValue("00", "1B");
+        const sfcwa_val = ((sfcwa_high << 8) + sfcwa_low) / 1000 + 50;
+        document.getElementById("sfcwa").value = sfcwa_val.toFixed(3);
+
+        const stm1a_high = await readRegisterValue("00", "27");
+        const stm1a_low = await readRegisterValue("00", "28");
+        const stm1a = ((stm1a_high * 256 + stm1a_low) + 1) * 0.0125;
+        document.getElementById("stm1a").value = stm1a.toFixed(4);
+
+        const stm2a_high = await readRegisterValue("00", "2B");
+        const stm2a_low = await readRegisterValue("00", "2C");
+        const stm2a = ((stm2a_high * 256 + stm2a_low) + 1) * 0.0125;
+        document.getElementById("stm2a").value = stm2a.toFixed(4);
+
+        const swait1a_high = await readRegisterValue("00", "1F");
+        const swait1a_low = await readRegisterValue("00", "20");
+        const swait1a = ((swait1a_high * 256 + swait1a_low) + 1) * 0.0125;
+        document.getElementById("swait1a").value = swait1a.toFixed(4);
+
+        const swait2a_high = await readRegisterValue("00", "23");
+        const swait2a_low = await readRegisterValue("00", "24");
+        const swait2a = ((swait2a_high * 256 + swait2a_low) + 1) * 0.0125;
+        document.getElementById("swait2a").value = swait2a.toFixed(4);
+
+        const cwait1a_high = await readRegisterValue("00", "38");
+        const cwait1a_low = await readRegisterValue("00", "39");
+        const cwait1a = (cwait1a_high * 256 + cwait1a_low) * 0.0125;
+        document.getElementById("cwait1a").value = cwait1a.toFixed(4);
+
+        const adcfs_ifbw = await readRegisterValue("00", "15");
+        const adcfs_bit = adcfs_ifbw & 0x01;
+        const ifbw_bit = (adcfs_ifbw >> 4) & 0x01;
+        const adcfs_val = adcfs_bit === 1 ? 20.000 : 53.333;
+        const ifbw_val = ifbw_bit === 1 ? 10 : 7.5;
+
+        // ADC Sampling Fs
+        document.querySelector(`input[name="adcfs"][value="${adcfs_val}"]`).checked = true;
+
+        // IF Bandwidth - check consistency
+        if (adcfs_val === 53.333) {
+        document.querySelector(`input[name="ifbw"][value="20"]`).checked = true;
+        document.querySelector(`input[name="ifbw"][value="10"]`).disabled = true;
+        document.querySelector(`input[name="ifbw"][value="7.5"]`).disabled = true;
+        } else {
+        document.querySelector(`input[name="ifbw"][value="${ifbw_val}"]`).checked = true;
+        document.querySelector(`input[name="ifbw"][value="10"]`).disabled = false;
+        document.querySelector(`input[name="ifbw"][value="7.5"]`).disabled = false;
+        }
+
+        const reg0f = await readRegisterValue("00", "0F");
+        const sp_a_code = reg0f & 0x07;
+        const sp_map = {0: 32, 1: 64, 2: 128, 3: 256, 4: 512, 5: 1024};
+        const sp_val = sp_map[sp_a_code];
+        /*if (sp_val) {
+            document.querySelector(`input[name="adfspta"][value="${sp_val}"]`).checked = true;
+        }*/
+
+        if (sp_val) {
+            const select = document.getElementById("manualSample");
+            select.value = sp_val;
+            
+            // ラジオボタンの同期も行う
+            const radios = document.getElementsByName("adfspta");
+            for (const radio of radios) {
+                radio.checked = (radio.value === String(sp_val));
+            }
+
+            chirp_set();  // 必要なら再計算も実行
+        }        
+
+        await chirp_set();
+    }
+    
+    async function setChirp() {
+        if (!port || !port.writable) {
+            alert("Not connected on WebSerial");
+            return;
+        }
+
+        let upper, lower, flg; 
+
+        // === SFSWEEPA ===
+        const sfsweepa = parseFloat(document.getElementById("sfsweepa").value);
+        let sfsweepa_val;
+        if (sfsweepa >= 0) {
+            await sendSerialCommand(`W 00 2F 00`);
+            sfsweepa_val = Math.ceil(sfsweepa * 1000 / 40);
+            flg = 0;
+        } else {
+            await sendSerialCommand(`W 00 2F 01`);
+            sfsweepa_val = Math.ceil(256 + (sfsweepa * 1000 / 40));
+            flg = 1;
+        }
+        const val30 = toHex2(sfsweepa_val & 0xFF);
+        await sendSerialCommand(`W 0 0x30 ${val30}`);
+        appendLog(`→ W 0 0x2F 0x${flg}`);
+        appendLog(`→ W 0 0x30 0x${val30}`);
+
+        // === SFCWA ===
+        const sfcwa = parseFloat(document.getElementById("sfcwa").value);
+        const mhz = Math.round((sfcwa - 50) * 1000);
+        upper = toHex2((mhz >> 8) & 0xFF);
+        lower = toHex2(mhz & 0xFF);
+        await sendSerialCommand(`W 00 1A ${upper}`);
+        await sendSerialCommand(`W 00 1B ${lower}`);
+        await sendSerialCommand(`W 00 19 01`);  // Activate
+        appendLog(`→ W 0 0x1A 0x${upper}`);
+        appendLog(`→ W 0 0x1B 0x${lower}`);
+        appendLog(`→ W 0 0x19 0x${1}`);
+
+        // STM1A
+        let stm1a_val = usToSteps(parseFloat(document.getElementById("stm1a").value));
+        upper = toHex2((stm1a_val >> 8) & 0xFF);
+        lower = toHex2(stm1a_val & 0xFF);
+        await sendSerialCommand(`W 00 27 ${upper}`);
+        await sendSerialCommand(`W 00 28 ${lower}`);
+        appendLog(`→ W 0 0x27 0x${upper}`);
+        appendLog(`→ W 0 0x28 0x${lower}`);
+
+        // STM2A
+        let stm2a_val = usToSteps(parseFloat(document.getElementById("stm2a").value));
+        upper = toHex2((stm2a_val >> 8) & 0xFF);
+        lower = toHex2(stm2a_val & 0xFF);
+        await sendSerialCommand(`W 00 2B ${upper}`);
+        await sendSerialCommand(`W 00 2C ${lower}`);
+        appendLog(`→ W 0 0x2B 0x${upper}`);
+        appendLog(`→ W 0 0x2C 0x${lower}`);
+
+        // SWAIT1A
+        let swait1a_val = usToSteps(parseFloat(document.getElementById("swait1a").value));
+        upper = toHex2((swait1a_val >> 8) & 0xFF);
+        lower = toHex2(swait1a_val & 0xFF);
+        await sendSerialCommand(`W 00 1F ${upper}`);
+        await sendSerialCommand(`W 00 20 ${lower}`);
+        appendLog(`→ W 0 0x1F 0x${upper}`);
+        appendLog(`→ W 0 0x20 0x${lower}`);
+
+        // SWAIT2A（8bit）
+        let swait2a_val = usToSteps(parseFloat(document.getElementById("swait2a").value));
+        upper = toHex2((swait2a_val >> 8) & 0xFF);
+        lower = toHex2(swait2a_val & 0xFF);
+        await sendSerialCommand(`W 00 23 ${upper}`);
+        await sendSerialCommand(`W 00 24 ${lower}`);
+        appendLog(`→ W 0 0x23 0x${upper}`);
+        appendLog(`→ W 0 0x24 0x${lower}`);
+
+        // CWAIT1A（8bit）
+        let cwait1a_val = usToSteps(parseFloat(document.getElementById("cwait1a").value));
+        upper = toHex2((cwait1a_val >> 8) & 0xFF);
+        lower = toHex2(cwait1a_val & 0xFF);
+        await sendSerialCommand(`W 00 38 ${upper}`);
+        await sendSerialCommand(`W 00 39 ${lower}`);
+        appendLog(`→ W 0 0x38 0x${upper}`);
+        appendLog(`→ W 0 0x39 0x${lower}`);
+
+        // Chirp Count
+        //let chirpCountVal = parseInt(document.getElementById("chirpcount").value);
+        let chirpCountVal = parseInt(document.getElementById("manualChirp").value);
+        chirpCountValhex = toHex2(Math.floor(chirpCountVal / 16) - 1);
+        await sendSerialCommand(`W 00 35 ${chirpCountValhex}`);
+        appendLog(`→ W 0 0x35 0x${chirpCountValhex}`);
+
+        // Trigger Period
+        let trigPeriod = parseInt(document.getElementById("trig_ms").value);
+        trigPeriod = toHex2(Math.floor(trigPeriod / 10) - 1);
+        await sendSerialCommand(`W 00 0D ${trigPeriod}`);
+        appendLog(`→ W 0 0x0D 0x${trigPeriod}`);
+
+        // ADC Fs and IF Bandwidth
+        let adcfs = parseFloat(document.querySelector('input[name="adcfs"]:checked').value);
+        let ifbw = parseFloat(document.querySelector('input[name="ifbw"]:checked').value);
+        if (adcfs === 53.333) {
+            ifbw = 20;
+        }
+        let adcfs_code = (adcfs === 20) ? 1 : 0;
+        let ifbw_code;
+        if (adcfs === 53.333) {
+            ifbw_code = 0; // IFBW=20 → code=0
+        } else {
+            ifbw_code = (ifbw === 10) ? 1 : (ifbw === 7.5) ? 0 : 0;
+        }
+        let adcfs_ifbw = toHex2(0x20 | ((ifbw_code << 4) + adcfs_code));
+        await sendSerialCommand(`W 00 15 ${adcfs_ifbw}`);
+        appendLog(`→ W 0 0x15 0x${adcfs_ifbw}`);
+
+        // Sampling Point A
+        let original = await readRegisterValue("00", "0F");
+        //let adfspta = parseInt(document.querySelector('input[name="adfspta"]:checked').value);
+        let adfspta = parseInt(document.getElementById("manualSample").value);
+        let adfspta_Code = {32: 0x00, 64: 0x01, 128: 0x02, 256: 0x03, 512: 0x04, 1024: 0x05}[adfspta];
+        let merged = (original & 0xF8) | (adfspta_Code & 0x07);
+        merged = merged & 0x7F; //not auto
+        await sendSerialCommand(`W 00 0F ${toHex2(merged)}`);
+        appendLog(`→ W 0 0x0F 0x${toHex2(merged)}`);
+
+        //const chirpMult = Math.floor(chirpCountVal / 16);
+        //const cmd = `SET_PARAM ${adfspta} ${chirpMult}`;
+        //await sendSerialCommand(cmd);
+        //appendLog("📤 " + cmd);
+
+        //const sampleVal = parseInt(document.querySelector('input[name="adfspta"]:checked').value);
+        //const chirpVal  = parseInt(document.getElementById("chirpcount").value);
+        //await sendSerialCommand(`SET_PARAM ${sampleVal} ${chirpVal}`);
+        //appendLog(`→ SET_PARAM ${sampleVal} ${chirpVal}`);        
+
+    }
+
+    async function readRegisterValue(page, addr) {
+    return new Promise((resolve, reject) => {
+        const handler = (e) => {
+        const match = e.detail.match(/^0x([0-9A-Fa-f]{2})$/);
+        if (match) {
+            document.removeEventListener("reg_read_done", handler);
+            resolve(parseInt(match[1], 16));
+        }
+        };
+        document.addEventListener("reg_read_done", handler);
+
+        sendSerialCommand(`R ${page} ${addr}`);
+
+        setTimeout(() => {
+        document.removeEventListener("reg_read_done", handler);
+        reject("Timeout waiting for register value");
+        }, 1000);
+    });
+    }
+
+    function disableSamplingRadioButtons() {
+        document.querySelectorAll('input[name="adfspta"]').forEach(el => {
+            el.disabled = true;
+        });
+    }
+
+    /*function disableSamplesTextbox() {
+        const sampleBox = document.getElementById("sampleCount");
+        sampleBox.readOnly = true;
+        sampleBox.classList.add("readonly");
+    }*/
+
+    function saveCsvFile(csvText) {
+      const blob = new Blob([csvText], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "capture.csv";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      appendTcpLog("💾 Saved as capture.csv");
+    }
+
+    function saveBinaryFile(arrayBuffer) {
+      console.log("🔍 buffer size", arrayBuffer.byteLength);
+      const blob = new Blob([arrayBuffer], { type: "application/octet-stream" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "capture.bin";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      appendTcpLog("💾 Saved as capture.bin");
+    }    
+
+    function mergeChunks(chunks) {
+      const totalLength = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+      const merged = new Uint8Array(totalLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        const view = new Uint8Array(chunk);
+        merged.set(view, offset);
+        offset += view.length;
+      }
+      return merged.buffer;
+    }   
+
+    function removeFrameOverhead(arrayBuffer) {
+      const raw = new Uint8Array(arrayBuffer);
+      //const samples = parseInt(document.querySelector('input[name="adfspta"]:checked').value) || 256;
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const payloadSize = (samples * channels / 2) * 3;
+      const frameSize = 5 + payloadSize + 9;
+
+      const totalFrames = Math.floor(raw.length / frameSize);
+      const dataBytes = new Uint8Array(totalFrames * payloadSize);
+
+      for (let f = 0; f < totalFrames; f++) {
+        const frameOffset = f * frameSize;
+        const dataStart = frameOffset + 5;
+        dataBytes.set(raw.subarray(dataStart, dataStart + payloadSize), f * payloadSize);
+      }
+      return dataBytes.buffer;
+    }
+
+    function convertBinToCsv(arrayBuffer) {
+      //const sampleInput = document.getElementById("tcp_sample");
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const samples = sampleInput ? parseInt(sampleInput.value) : 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const payloadSize = (samples * channels / 2) * 3;
+      const frameSize = 5 + payloadSize + 9;
+
+      const raw = new Uint8Array(arrayBuffer);
+      const numFrames = Math.floor(raw.length / frameSize);
+      const totalRows = samples * channels;
+
+      const dataMatrix = Array.from({ length: totalRows }, () => new Array(numFrames).fill(0));
+
+      for (let f = 0; f < numFrames; f++) {
+        const offset = f * frameSize + 5;
+        let index = 0;
+        for (let i = 0; i < payloadSize; i += 3) {
+          const b1 = raw[offset + i];
+          const b2 = raw[offset + i + 1];
+          const b3 = raw[offset + i + 2];
+
+          let sampleA = ((b1 << 4) & 0xFF0) | (b2 >> 4);
+          if (sampleA & 0x800) sampleA -= 0x1000;
+
+          let sampleB = ((b2 & 0x0F) << 8) | b3;
+          if (sampleB & 0x800) sampleB -= 0x1000;
+
+          dataMatrix[index++][f] = sampleA;
+          dataMatrix[index++][f] = sampleB;
+        }
+      }
+
+      const lines = [];
+      const header = ["No"];
+      for (let i = 0; i < numFrames; i++) {
+        header.push(`Frame_${i}`);
+      }
+      lines.push(header.join(","));
+
+      for (let r = 0; r < totalRows; r++) {
+        const row = [r];
+        for (let f = 0; f < numFrames; f++) {
+          row.push(dataMatrix[r][f]);
+        }
+        lines.push(row.join(","));
+      }
+
+      return lines.join("\n");
+    }
+
+    function convertBinToCsv_B(arrayBuffer) {
+      //const sampleInput = document.getElementById("tcp_sample");
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const samples = sampleInput ? parseInt(sampleInput.value) : 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const payloadSize = (samples * channels / 2) * 3;
+      const frameSize  = 5 + payloadSize + 9;
+
+      const raw = new Uint8Array(arrayBuffer);
+      const numFrames = Math.floor(raw.length / frameSize);
+
+      const lines = [];
+
+      //const header = ["Frame", "Tx", "Rx"];
+      const header = ["Frame", "ChirpSet", "Tx", "Rx"];
+      for (let s = 0; s < samples; s++) {
+        header.push(s);
+      }
+      lines.push(header.join(","));
+
+      for (let f = 0; f < numFrames; f++) {
+        const offsetFrame = f * frameSize + 5;
+        let offset = offsetFrame;
+        const frameRows = Array.from({ length: channels }, () => new Array(samples));
+
+        for (let ch = 0; ch < channels; ch++) {
+          for (let s = 0; s < samples; s += 2) {
+            const b1 = raw[offset++];
+            const b2 = raw[offset++];
+            const b3 = raw[offset++];
+            let sampleA = ((b1 << 4) & 0xFF0) | (b2 >> 4);
+            if (sampleA & 0x800) sampleA -= 0x1000;
+            let sampleB = ((b2 & 0x0F) << 8) | b3;
+            if (sampleB & 0x800) sampleB -= 0x1000;
+
+            frameRows[ch][s] = sampleA;
+            frameRows[ch][s + 1] = sampleB;
+          }
+        }
+
+        //const rxCount = 4;
+        for (let ch = 0; ch < channels; ch++) {
+          //const txIndex = Math.floor(ch / rxCount);
+          //const rxIndex = ch % rxCount;
+          const txIndex = Math.floor(ch / 4) % 4;
+          const rxIndex = ch % 4;
+
+          const setIndex = Math.floor(ch / 16);
+
+          //const rowData = [f, txIndex, rxIndex, ...frameRows[ch]];
+          const rowData = [f, setIndex, txIndex, rxIndex, ...frameRows[ch]];
+          lines.push(rowData.join(","));
+        }
+      }
+
+      return lines.join("\n");
+    }
+
+    const formatRadios = document.querySelectorAll('input[name="csv_format"]');
+    const csvCheckbox = document.getElementById("saveCsv");
+    formatRadios.forEach(rb => rb.disabled = !csvCheckbox.checked);
+    csvCheckbox.addEventListener('change', (e) => {
+      formatRadios.forEach(rb => rb.disabled = !e.target.checked);
+    });
+
+    const formatRadiosFft = document.querySelectorAll('input[name="csv_format_fft"]');
+    const csvCheckboxFft = document.getElementById("saveCsv_fft");
+    formatRadiosFft.forEach(rb => rb.disabled = !csvCheckboxFft.checked);
+    csvCheckboxFft.addEventListener('change', e => {
+      formatRadiosFft.forEach(rb => rb.disabled = !e.target.checked);
+    });    
+
+    document.getElementById("FixedDataOutput").addEventListener("change", async (e) => {
+      const checked = e.target.checked;
+
+      try {
+        // Register read
+        const currentVal = await readRegisterValue("00", "10");
+
+        //
+        let newVal;
+        if (checked) {
+          newVal = currentVal | 0x40;  // bit6 = 1
+        } else {
+          newVal = currentVal & ~0x40; // bit6 = 0
+        }
+
+        //
+        await sendSerialCommand(`W 00 10 ${toHex2(newVal)}`);
+      } catch (err) {
+        appendLog(`❌ Failed to update bit6 of Page.0/0x10: ${err}`);
+      }
+    });
+
+
+    function removeFftFrameOverhead(arrayBuffer) {
+      const raw = new Uint8Array(arrayBuffer);
+      //const samples = parseInt(document.querySelector('input[name="adfspta"]:checked').value) || 256;
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const bins = samples / 2;
+      const payloadSize = bins * channels * 6;
+      const frameSize  = 5 + payloadSize + 9;
+      const totalFrames = Math.floor(raw.length / frameSize);
+      const dataBytes = new Uint8Array(totalFrames * payloadSize);
+      for (let f = 0; f < totalFrames; f++) {
+        const frameOffset = f * frameSize;
+        const dataStart = frameOffset + 5;
+        dataBytes.set(raw.subarray(dataStart, dataStart + payloadSize), f * payloadSize);
+      }
+      return dataBytes.buffer;
+    }
+
+    function convertFftBinToCsv(arrayBuffer) {
+      //const samples  = parseInt(document.querySelector('input[name="adfspta"]:checked').value) || 256;
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const bins     = samples / 2;
+      const payloadSize = bins * channels * 6;
+      const frameSize  = 5 + payloadSize + 9;
+      const raw    = new Uint8Array(arrayBuffer);
+      const numFrames = Math.floor(raw.length / frameSize);
+      const totalRows = channels * bins * 2;
+
+      const dataMatrix = Array.from({ length: totalRows }, () => new Array(numFrames).fill(0));
+
+      for (let f = 0; f < numFrames; f++) {
+        const frameOffset = f * frameSize;
+        let byteIndex = frameOffset + 5;
+        let rowIndex  = 0;
+        for (let chirp = 0; chirp < channels; chirp++) {
+          for (let b = 0; b < bins; b++) {
+            const i1 = raw[byteIndex++];
+            const i2 = raw[byteIndex++];
+            const i3 = raw[byteIndex++];
+            const q1 = raw[byteIndex++];
+            const q2 = raw[byteIndex++];
+            const q3 = raw[byteIndex++];
+
+            let I_val = (i3 << 16) | (i2 << 8) | i1;
+            if (I_val & 0x800000) { I_val -= 0x1000000; }
+            let Q_val = (q3 << 16) | (q2 << 8) | q1;
+            if (Q_val & 0x800000) { Q_val -= 0x1000000; }
+
+            dataMatrix[rowIndex++][f] = I_val;
+            dataMatrix[rowIndex++][f] = Q_val;
+          }
+        }
+      }
+
+      const lines = [];
+      const header = ["No"];
+      for (let f = 0; f < numFrames; f++) {
+        header.push(`Frame_${f}`);
+      }
+      lines.push(header.join(","));
+      for (let r = 0; r < totalRows; r++) {
+        const row = [r];
+        for (let f = 0; f < numFrames; f++) {
+          row.push(dataMatrix[r][f]);
+        }
+        lines.push(row.join(","));
+      }
+      return lines.join("\n");
+    }
+
+    function convertFftBinToCsv_B(arrayBuffer) {
+      //const samples  = parseInt(document.querySelector('input[name="adfspta"]:checked').value) || 256;
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const bins     = samples / 2;
+      const payloadSize = bins * channels * 6;
+      const frameSize  = 5 + payloadSize + 9;
+      const raw    = new Uint8Array(arrayBuffer);
+      const numFrames = Math.floor(raw.length / frameSize);
+      const lines = [];
+      const header = ["Frame", "Tx", "Rx", "IorQ"];
+      //const header = ["Frame", "ChirpSet", "Tx", "Rx", "IorQ"];
+      for (let b = 0; b < bins; b++) {
+        header.push(b);
+      }
+      lines.push(header.join(","));
+      const rxCount = 4;
+      for (let f = 0; f < numFrames; f++) {
+        let byteIndex = f * frameSize + 5;
+        for (let ch = 0; ch < channels; ch++) {
+          //const txIndex = Math.floor(ch / rxCount);
+          //const rxIndex = ch % rxCount;
+          const txIndex = Math.floor(ch / 4) % 4;
+          const rxIndex = ch % 4;
+          //const setIndex = Math.floor(ch / 16);
+
+          const I_values = [], Q_values = [];
+          for (let b = 0; b < bins; b++) {
+            const i1 = raw[byteIndex++]; const i2 = raw[byteIndex++]; const i3 = raw[byteIndex++];
+            const q1 = raw[byteIndex++]; const q2 = raw[byteIndex++]; const q3 = raw[byteIndex++];
+            let I_val = (i3 << 16) | (i2 << 8) | i1;
+            if (I_val & 0x800000) { I_val -= 0x1000000; }
+            let Q_val = (q3 << 16) | (q2 << 8) | q1;
+            if (Q_val & 0x800000) { Q_val -= 0x1000000; }
+            I_values.push(I_val);
+            Q_values.push(Q_val);
+          }
+          lines.push([f, txIndex, rxIndex, "I", ...I_values].join(","));
+          lines.push([f, txIndex, rxIndex, "Q", ...Q_values].join(","));
+          //lines.push([f, setIndex, txIndex, rxIndex, "I", ...I_values].join(","));
+          //lines.push([f, setIndex, txIndex, rxIndex, "Q", ...Q_values].join(","));
+        }
+      }
+      return lines.join("\n");
+    }
+
+    function convertFftPowerPhaseCsv_B(arrayBuffer) {
+      //const samples  = parseInt(document.querySelector('input[name="adfspta"]:checked').value) || 256;
+      const samples = parseInt(document.getElementById("manualSample").value) || 256;
+      //const channels = 16;  // temp.
+      //const channels = chirpcount.value;
+      const channels = parseInt(document.getElementById("manualChirp").value) || 16;
+      const bins     = samples / 2;
+      const numRx    = 4;
+      const numTx    = 4;
+      const payloadSize = bins * channels * 6;
+      const frameSize   = 5 + payloadSize + 9;
+      const raw = new Uint8Array(arrayBuffer);
+      const numFrames = Math.floor(raw.length / frameSize);
+      const lines = [];
+      // Header row
+      const header = ["Frame", "Tx", "Rx", "Type"];
+      //const header = ["Frame", "ChirpSet", "Tx", "Rx", "Type"];
+      for (let b = 0; b < bins; b++) {
+        header.push("bin" + b);
+      }
+      lines.push(header.join(","));
+      // Calcuration of power and phase
+      for (let f = 0; f < numFrames; f++) {
+        let byteIndex = f * frameSize + 5;  // offset
+        for (let tx = 0; tx < numTx; tx++) {
+          for (let rx = 0; rx < numRx; rx++) {
+            const ch = tx + rx * numTx;
+            //const setIndex = Math.floor(ch / 16); 
+            const powerVals = [];
+            const phaseVals = [];
+            for (let b = 0; b < bins; b++) {
+              const i1 = raw[byteIndex++]; 
+              const i2 = raw[byteIndex++]; 
+              const i3 = raw[byteIndex++]; 
+              const q1 = raw[byteIndex++]; 
+              const q2 = raw[byteIndex++]; 
+              const q3 = raw[byteIndex++]; 
+              let I_val = (i3 << 16) | (i2 << 8) | i1;
+              if (I_val & 0x800000) { I_val -= 0x1000000; }
+              let Q_val = (q3 << 16) | (q2 << 8) | q1;
+              if (Q_val & 0x800000) { Q_val -= 0x1000000; }
+              const powerDb  = 10 * Math.log10(I_val * I_val + Q_val * Q_val);
+              const phaseDeg = Math.atan2(Q_val, I_val) * (180 / Math.PI);
+              powerVals.push(powerDb);
+              phaseVals.push(phaseDeg);
+            }
+            const baseInfo = [f, tx, rx];
+            //const baseInfo = [f, setIndex, tx, rx];
+            lines.push([...baseInfo, "Power", ...powerVals].join(","));
+            lines.push([...baseInfo, "Phase", ...phaseVals].join(","));
+          }
+        }
+      }
+      return lines.join("\n");
+    }
+
+
+    function getADCfs() {
+      return parseFloat(document.querySelector('input[name="adcfs"]:checked').value);
+    }
+    function getIFBW() {
+      return parseFloat(document.querySelector('input[name="ifbw"]:checked').value);
+    }
+    function getADFSpoints() {
+      //return parseInt(document.querySelector('input[name="adfspta"]:checked').value);
+      return parseInt(document.getElementById("manualSample").value);
+    }
+    function updateIFBW() {
+      const adcFs = getADCfs();
+      const ifbwRadios = Array.from(document.getElementsByName("ifbw"));
+
+      if (adcFs === 53.333) {
+        ifbwRadios.forEach(r => {
+          r.disabled = (r.value !== "20");
+          if (r.value === "20") r.checked = true;
+        });
+      } else {
+        ifbwRadios.forEach(r => {
+          r.disabled = (r.value === "20");
+        });
+        if (!ifbwRadios.some(r => r.checked && !r.disabled)) {
+          ifbwRadios.find(r => r.value === "10").checked = true;
+        }
+      }
+    }
+
+    document.querySelectorAll("input").forEach(el => {
+      if (!el.readOnly) el.addEventListener("input", () => {
+        if (el.name === "adcfs") updateIFBW();
+        chirp_set();
+      });
+    });
+
+    let tcpConnectBtn;
+    let tcpStartBtn;
+    let tcpStopBtn;
+    let tcpSocket;
+
+    function appendTcpLog(text) {
+      const log = document.getElementById("tcp_log");
+      if (!log) return;
+      log.textContent += text + "\n";
+      log.scrollTop = log.scrollHeight;
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+
+      const binCheck = document.getElementById("saveBin");
+      const stripCheck = document.getElementById("stripOverhead");
+      stripCheck.disabled = true;
+      binCheck.addEventListener('change', () => {
+        stripCheck.disabled = !binCheck.checked;
+      });
+
+      tcpConnectBtn = document.getElementById("tcp_connect");
+      tcpStopBtn = document.getElementById("tcp_stop");
+      tcpLog = document.getElementById("tcp_log");
+      tcpStartBtn = document.getElementById("tcp_start");
+
+      tcpConnectBtn.onclick = () => {
+        if (tcpSocket && tcpSocket.readyState <= 1) return;
+        //tcpSocket = new WebSocket("ws://localhost:8765");
+        tcpSocket = new WebSocket("ws://192.168.2.202:8765");
+        tcpSocket.binaryType = "arraybuffer";
+
+        tcpSocket.onopen = () => {
+          appendTcpLog("✅ Connected to TCP Bridge");
+          //tcpSocket.send("START\n");
+          tcpConnectBtn.disabled = true;
+          tcpStartBtn.disabled = false;
+          tcpStopBtn.disabled = false;
+          tcpStartBtn.disabled = false;
+        };
+
+        let dataChunks = [];
+
+        tcpSocket.onmessage = (event) => {
+          if (event.data instanceof ArrayBuffer) {
+            console.log("🟢 onmessage: received", event.data);
+            console.log("    → size =", event.data.byteLength);
+            dataChunks.push(event.data);
+            appendTcpLog(`🟢 Binary received: ${event.data.byteLength} bytes`);
+          } else if (typeof event.data === "string") {
+            appendTcpLog(event.data);
+          } else {
+            appendTcpLog("[Unrecognized message]");
+          }
+        };        
+
+        tcpSocket.onerror = (err) => {
+          appendTcpLog("❌ WebSocket Error");
+          console.error(err);
+        };
+
+        tcpSocket.onclose = () => {
+          appendTcpLog("🔌 Disconnected from TCP Bridge");
+
+          const saveBin = document.getElementById("saveBin").checked;
+          const saveCsv = document.getElementById("saveCsv").checked;
+          const stripOverhead = document.getElementById("stripOverhead").checked;
+
+          if (dataChunks.length > 0) {
+            const rawBuffer = mergeChunks(dataChunks);
+
+            let bufferToSave = rawBuffer;
+            if (saveBin && stripOverhead) {
+              bufferToSave = removeFrameOverhead(rawBuffer);
+            }
+            if (saveBin) saveBinaryFile(bufferToSave);
+
+            if (saveCsv) {
+              const format = document.querySelector('input[name="csv_format"]:checked').value;
+              if (format === "horizontal") {
+                //
+                saveCsvFile(convertBinToCsv_B(rawBuffer));
+              } else {
+                //
+                saveCsvFile(convertBinToCsv(rawBuffer));
+              }
+            }            
+
+          } else {
+            appendTcpLog("⚠️ No data received.");
+          }
+
+          appendTcpLog("🕒 READY for next START");
+
+          tcpStartBtn.disabled = true;
+          tcpStopBtn.disabled = true;
+          tcpConnectBtn.disabled = false;
+          tcpSocket = null;
+          dataChunks = [];
+        };       
+
+      };
+
+      tcpStopBtn.onclick = () => {
+        if (tcpSocket && tcpSocket.readyState === WebSocket.OPEN) {
+          tcpSocket.send("STOP\n");
+          appendTcpLog("⏹️ Stop command sent");
+
+          setTimeout(() => {
+            tcpSocket.close();
+          }, 100);
+        }
+      };
+
+      tcpStartBtn.onclick = () => {
+          if (tcpSocket && tcpSocket.readyState === WebSocket.OPEN) {
+              //const samples = document.querySelector('input[name="adfspta"]:checked').value;
+              const samples = parseInt(document.getElementById("manualSample").value);
+              const frames = document.getElementById("frameCount").value || 0;
+              const command = `START ${samples} ${frames}`;
+              tcpSocket.send(command);
+              appendTcpLog(`▶️ Start command sent: ${command}`);
+              tcpStartBtn.disabled = true;
+          }
+      };
+
+
+      //FFT
+
+      const binCheckFft  = document.getElementById("saveBin_fft");
+      const stripCheckFft = document.getElementById("stripOverhead_fft");
+      stripCheckFft.disabled = true;
+      binCheckFft.addEventListener('change', () => {
+        stripCheckFft.disabled = !binCheckFft.checked;
+      });
+      
+      const fftConnectBtn = document.getElementById("fft_connect");
+      const fftStartBtn   = document.getElementById("fft_start");
+      const fftStopBtn    = document.getElementById("fft_stop");
+      const fftLog        = document.getElementById("fft_log");
+
+      function appendFftLog(text) {
+        if (!fftLog) return;
+        fftLog.textContent += text + "\n";
+        fftLog.scrollTop = fftLog.scrollHeight;
+      }
+
+      fftConnectBtn.onclick = () => {
+        if (tcpSocket && tcpSocket.readyState <= 1) return;
+        tcpSocket = new WebSocket("ws://192.168.2.202:8765");
+        tcpSocket.binaryType = "arraybuffer";
+
+        tcpSocket.onopen = () => {
+          appendFftLog("✅ Connected to TCP Bridge (FFT Mode)");
+          fftConnectBtn.disabled = true;
+          fftStartBtn.disabled   = false;
+          fftStopBtn.disabled    = false;
+        };
+
+        let dataChunks = [];
+        tcpSocket.onmessage = (event) => {
+          if (event.data instanceof ArrayBuffer) {
+            dataChunks.push(event.data);
+            appendFftLog(`🟢 Binary received: ${event.data.byteLength} bytes`);
+          } else if (typeof event.data === "string") {
+            appendFftLog(event.data);
+          } else {
+            appendFftLog("[Unrecognized message]");
+          }
+        };
+
+        tcpSocket.onerror = (err) => {
+          appendFftLog("❌ WebSocket Error");
+          console.error(err);
+        };
+
+        tcpSocket.onclose = () => {
+          appendFftLog("🔌 Disconnected from TCP Bridge");
+          const saveBin       = document.getElementById("saveBin_fft").checked;
+          const saveCsv       = document.getElementById("saveCsv_fft").checked;
+          const savePowerPhase = document.getElementById("savePowerPhase_fft").checked;
+          const stripOverhead = document.getElementById("stripOverhead_fft").checked;
+          if (dataChunks.length > 0) {
+            const rawBuffer = mergeChunks(dataChunks);
+            let bufferToSave = rawBuffer;
+            if (saveBin && stripOverhead) {
+              bufferToSave = removeFftFrameOverhead(rawBuffer);
+            }
+            if (saveBin) saveBinaryFile(bufferToSave);
+            if (saveCsv) {
+              const format = document.querySelector('input[name="csv_format_fft"]:checked').value;
+              if (format === "horizontal") {
+                saveCsvFile(convertFftBinToCsv_B(rawBuffer));
+              } else {
+                saveCsvFile(convertFftBinToCsv(rawBuffer));
+              }
+            }
+            if (savePowerPhase) saveCsvFile(convertFftPowerPhaseCsv_B(rawBuffer));
+
+          } else {
+            appendFftLog("⚠️ No data received.");
+          }
+          appendFftLog("🕒 READY for next START");
+          fftStartBtn.disabled   = true;
+          fftStopBtn.disabled    = true;
+          fftConnectBtn.disabled = false;
+          tcpSocket = null;
+          dataChunks = [];
+        };
+      };
+
+      fftStopBtn.onclick = () => {
+        if (tcpSocket && tcpSocket.readyState === WebSocket.OPEN) {
+          tcpSocket.send("STOP\n");
+          appendFftLog("⏹️ Stop command sent");
+          setTimeout(() => { tcpSocket.close(); }, 100);
+        }
+      };
+
+      fftStartBtn.onclick = () => {
+        if (tcpSocket && tcpSocket.readyState === WebSocket.OPEN) {
+          const frames = document.getElementById("fft_frameCount").value || 0;
+          const command = `FFTSTART ${frames}`;
+          tcpSocket.send(command);
+          appendFftLog(`▶️ Start command sent: ${command}`);
+          fftStartBtn.disabled = true;
+        }
+      };
+      
+    });
+
+    updateIFBW();
+    chirp_set();
+    
+  </script>
+</body>
+</html>

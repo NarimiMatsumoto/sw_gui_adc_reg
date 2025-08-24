@@ -1,0 +1,126 @@
+# Command list
+# PDN <HIGH/LOW>
+# RSTN <HIGH/LOW>
+# EXEC <HIGH/LOW>
+# R <page> <address>
+# W <page> <address> <data>
+# PR <page> <start address> <count of address>
+# DELAY <milli-seconds>
+LOAD_FILE_START
+RSTN LOW
+DELAY 100
+PDN LOW
+DELAY 100
+PDN HIGH
+DELAY 100
+RSTN HIGH
+DELAY 100
+#Chirp setting value from here
+W 0 0x0D 19 # Internal trigger period : 200ms (5.0 Hz)
+DELAY 1
+W 0 0x2F 1 # -5GHz of SFSWEEPA : If this is 1, {- (256 - another value) x 40} MHz. If this is 0, {another value x 40} MHz.
+DELAY 1
+W 0 0x30 131 # -5GHz of SFSWEEPA : another value    ex. -7GHz(81)/-5GHz(131)/-3GHz(181)/-1GHz(231)/1GHz(25)/3GHz(75)/5GHz(125)/7GHz(175)
+DELAY 1
+W 0 0x1A 47 # 62.2GHz of SFCWA : {(256 * this value) + another value} / 1000 + 50
+DELAY 1
+W 0 0x1B 168 # 62.2GHz of SFCWA : another value    ex. 64GHz (256*54+176)/1000+50     / 63.879GHz (256*54+55)/1000+50
+DELAY 1
+W 0 0x19 1 # SFCWA activate
+DELAY 1
+W 0 0x1F 0 # 1.95us of SWAIT1A : 12.5ns x {(256 x this value) + another value} + 12.5ns
+DELAY 1
+W 0 0x20 155 # 1.95us of SWAIT1A : another value    ex. (12.5*(256*0+155)+12.5)=1.950us
+DELAY 1
+W 0 0x27 0X01  # 6.4us  of STM1A : 12.5ns x {(256 x this value) + another value} + 12.5ns
+DELAY 1
+W 0 0x28 0XFF  # 6.4us  of STM1A : another value    ex. (12.5*(256*5+47)+12.5)=16.6us  / (12.5*(256*1+255)+12.5)=6.40us
+DELAY 1
+W 0 0x23 0X00  # 0.025us of SWAIT2a : 12.5ns x {(256 x this value) + another value} + 12.5ns
+DELAY 1
+W 0 0x24 0X01  # 0.025us of SWAIT2a : another value    ex. (12.5*(256*0+2)+12.5)=0.0375us  /  (12.5*(256*0+0)+12.5)=0.0125us
+DELAY 1
+W 0 0x2B 0X00  # 0.025us of STM2a : 12.5ns x {(256 x this value) + another value} + 12.5ns
+DELAY 1
+W 0 0x2C 0x01 # 0.025us of STM2a : another value    ex. (12.5*(256*0+159)+12.5)=2.000us
+DELAY 1
+W 0 0x38 0 # 0.5us of CWAIT1A : 12.5ns x {(256 x this value) + another value}
+DELAY 1
+W 0 0x39 40 # 0.5us of CWAIT1A : another value    ex. 12.5*(256*0+80)= 1.0us  /  12.5*(256*0+40)= 0.5us
+DELAY 1
+#Chirp setting value until here
+W 0 0x0B 0x34  # Pin input, error ignored
+DELAY 1
+W 0 0x0E 0x00  # MIPI Lane setting
+DELAY 1
+W 0 0x10 0x10  # Clock lane output setting: Continuous
+DELAY 1
+W 0 0x12 0x4F  # RX channel ON
+DELAY 1
+W 0 0x13 0x66  # HPF1 and HPF2, HPF1-Fc: 4MHz, HPF2-Fc: 4MHz
+DELAY 1
+W 0 0x14 0x02  # PGA Gain, Mixer Gain:25dB, PGA Gain:0dB
+DELAY 1
+W 0 0x17 0x0F  # TX all ON
+DELAY 1
+W 0 0x1E 0xC8  # SWAIT0
+DELAY 1
+W 0 0x73 0x00  # Masked Saturation detect area
+DELAY 1
+W 0 0x74 0x56  # Masked Saturation detect area
+DELAY 1
+W 0 0x72 0x01  # Enable Masked Saturation detect area
+DELAY 1
+W 1 0x0E 0x7F  # Initial CAL setting
+DELAY 1
+W 1 0x0F 0x2D  # Initial CAL setting
+DELAY 1
+W 1 0x10 0x3E  # Correction CAL setting
+DELAY 1
+W 1 0x11 0x2C  # Correction CAL setting
+DELAY 1
+W 1 0x12 0x27  # Frequency during TXG/RXG CAL
+DELAY 1
+W 1 0x13 0x10  # Frequency during TXG/RXG CAL 
+DELAY 1
+W 5 0x24 0x02  # TXG CAL Target level
+DELAY 1
+W 5 0x25 0x00  # TXG CAL Target level
+DELAY 1
+W 5 0x26 0x93  # TXG CAL Reference level
+DELAY 1
+W 5 0x27 0x06  # TXG CAL Reference level
+DELAY 1
+W 2 0x0A 0x60  # RPU disable
+DELAY 1
+W 2 0x12 0x63  # D-FIL No bypass, Not auto sampling for RPU
+DELAY 1
+W 2 0x14 0x00  # Antenna array configuration
+DELAY 1
+W 2 0x16 0x00  # Antenna array pitch
+DELAY 1
+W 2 0x31 0x02  # ADC data output
+DELAY 1
+W 2 0x52 0x44  # MTI filter setting
+DELAY 1
+W 2 0x53 0x00  # Beamforming mode setting
+DELAY 1
+W 2 0x54 0x1C  # RCFAR type
+DELAY 1
+W 2 0x55 0x01  # RCFAR threshold
+DELAY 1
+W 2 0x56 0x80  # RCFAR threshold
+DELAY 1
+W 2 0x57 0x31  # Peak only
+DELAY 1
+W 2 0x58 0x10  # Angular FFT point
+DELAY 1
+W 2 0x59 0x00  # Angular CFAR
+DELAY 1
+W 2 0x5A 0x23  # ACFAR guard/bin/window
+DELAY 1
+W 2 0x5B 0x03  # ACFAR threshold
+DELAY 1
+W 2 0x5C 0xE8  # ACFAR threshold
+DELAY 1
+LOAD_FILE_DONE
