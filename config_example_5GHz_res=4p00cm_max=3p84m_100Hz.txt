@@ -1,0 +1,290 @@
+#
+# MMIC Initialize and Register Setting File
+#
+# Command list
+# PDN <HIGH/LOW>
+# RSTN <HIGH/LOW>
+# EXEC <HIGH/LOW>
+# R <page> <address>
+# W <page> <address> <data>
+# PR <page> <start address> <count of address>
+# DELAY <milli-seconds>
+#
+# As this value is parsed with 'parseInt', you can use
+# decimal values: like 137
+# hex values: like 0x89
+#
+# Refer to AK5816/18 datasheet for details on each register
+
+LOAD_FILE_START
+
+# Pin-controlled initialization
+RSTN LOW
+DELAY 100
+PDN LOW
+DELAY 100
+PDN HIGH
+DELAY 100
+RSTN HIGH
+DELAY 100
+
+################################
+# Chirp setting value
+################################
+
+# EXEC Mode: Modulation trigger input method
+#  0: Manual Trigger input by ESP32P4
+#  1: Automatic modulation operation by MMIC EXEC pin
+EXEC_MODE 1 # by MMIC EXEC pin
+
+# Frame interval when EXEC mode = 1
+# (This value + 1) * 10 ms
+W 0 0x0D 0 # 10 ms (100.0 Hz)
+DELAY 1
+
+# Frame interval when EXEC mode = 0
+# <trig interval ms> <triggers / frame> <frame interval ms>
+TRIG_SET_MS 0.634 64 330.0
+DELAY 1
+
+# SFSWEEPA: chirp BW
+# polarity
+#  0: {another value x 40} MHz
+#  1: {- (256 - another value) x 40} MHz
+W 0 0x2F 1 # down chirp
+DELAY 1
+
+# another value
+# ex. -7GHz(81)/-5GHz(131)/-3GHz(181)/-1GHz(231)
+#     /1GHz(25)/3GHz(75)/5GHz(125)/7GHz(175)
+W 0 0x30 131 # -5GHz
+DELAY 1
+
+# SFCWA: Start frequency
+# {(256 * this value) + another value} / 1000 + 50 GHz
+# ex. (256 * 47 + 168) / 1000 + 50 = 62.2 GHz
+# this value
+W 0 0x1A 47 # 62.2 GHz
+DELAY 1
+
+# another value
+W 0 0x1B 168 # 62.2 GHz
+DELAY 1
+
+# SFCWA update command
+W 0 0x19 1 
+DELAY 1
+
+# SWAIT1A: Standby time before modulation start (1st half)
+# 12.5 * {(256 * this value) + another value} ns
+# ex. 12.5 * (256 * 0 + 155) = 1.9375 us
+# this value
+W 0 0x1F 0 # 1.9375 us
+DELAY 1
+
+# another value
+W 0 0x20 155 # 1.9375 us
+DELAY 1
+
+# STM1A: Modulation time (1st half)
+# 12.5 * {(256 * this value) + another value} ns
+# ex. 12.5 * (256 * 5 + 47) = 16.5875 us
+#     12.5 * (256 * 1 + 255) = 6.3875 us
+# this value
+W 0 0x27 1  # 6.3875 us
+DELAY 1
+
+# another value
+W 0 0x28 255  # 6.3875 us
+DELAY 1
+
+# SWAIT2A: Standby time before modulation start (2nd half)
+# 12.5 * {(256 * this value) + another value} ns
+# ex. 12.5 * (256 * 0 + 1) = 0.0125 us
+# this value
+W 0 0x23 0  # 0.0125 us
+DELAY 1
+
+# another value
+W 0 0x24 1  # 0.0125us
+DELAY 1
+
+# STM2A: Modulation time (2nd half)
+# 12.5 * {(256 * this value) + another value} ns
+# ex. 12.5 * (256 * 0 + 1 ) = 0.0125 us
+# this value
+W 0 0x2B 0  # 0.0125us
+DELAY 1
+
+# another value
+W 0 0x2C 1 # 0.0125us
+DELAY 1
+
+# CWAITA: Wait time before ADC data capture start
+# 12.5ns * {(256 * this value) + another value}
+# ex. 12.5 * (256 * 0 + 80) = 1.0 us
+# this value
+W 0 0x38 0 # 1.0us
+DELAY 1
+
+# another value
+W 0 0x39 80 # 1.0us
+DELAY 1
+
+########################################
+# CSI2 settings for AIMEZ-V (ESP32P4)
+########################################
+
+# These settings are basically unchanged.
+
+W 0 0x0B 0x34  # Trigger Pin input, error ignored
+DELAY 1
+W 0 0x0E 0x00  # MIPI Lane setting
+DELAY 1
+W 0 0x10 0x00  # Clock lane output setting: burst
+DELAY 1
+W 0 0x0F 0x33  # CSI2_SMPLS_A/B = 256pts
+DELAY 1
+W 0 0x11 0x02  # CSI2_WAKE_NOWAIT = 1
+DELAY 1
+W 2 0x0A 0x60  # RPU disable
+DELAY 1
+W 2 0x12 0x63  # D-FIL No bypass, Not auto sampling for RPU
+DELAY 1
+W 2 0x31 0x02  # ADC data output for CSI2
+DELAY 1
+
+################################
+# Calibaration setting
+################################
+
+# Initial CAL setting 1
+# [7] Reserved
+# [6] CVCO [0]Disable [1]Enable
+# [5] RPWD [0]Disable [1]Enable
+# [4] TPWD [0]Disable [1]Enable
+# [3] ADQ [0]Disable [1]Enable
+# [2] AD [0]Disable [1]Enable
+# [1] PGA [0]Disable [1]Enable
+# [0] RC [0]Disable [1]Enable
+W 1 0x0E 0x7F  # All calibrations Enable
+DELAY 1
+
+# Initial CAL setting 2
+# [7:6] Reserved
+# [5] SVCO [0]Disable [1]Enable
+# [4] Reserved
+# [3] STDC [0]Disable [1]Enable
+# [2] SLIN [0]Disable [1]Enable
+# [1] TXG [0]Disable [1]Enable
+# [0] Reserved
+W 1 0x0F 0x2C  # TXG Disable (Saturated power setting, +8 dBm)
+DELAY 1
+
+# Correction CAL setting 1
+# [7:6] Reserved
+# [5] RPWD [0]Disable [1]Enable
+# [4] TPWD [0]Disable [1]Enable
+# [3] ADQ [0]Disable [1]Enable
+# [2] AD [0]Disable [1]Enable
+# [1] PGA [0]Disable [1]Enable
+# [0] Reserved
+W 1 0x10 0x3E  # All calibrations Enable
+DELAY 1
+
+# Correction CAL setting 2
+# [7:6] Reserved
+# [5] SVCO [0]Disable [1]Enable
+# [4] Reserved
+# [3] STDC [0]Disable [1]Enable
+# [2] SLIN [0]Disable [1]Enable
+# [1] TXG [0]Disable [1]Enable
+# [0] Reserved
+W 1 0x11 0x00  # STDC/SLIN/TXG Disable
+DELAY 1
+
+# Frequency during TXG/RXG CAL
+# {(256 * this value) + another value} / 1000 + 50 GHz
+# ex. (256 * 39 + 16) / 1000 + 50 = 60 GHz
+# this value
+W 1 0x12 39  # 60 GHz
+DELAY 1
+
+# another value
+W 1 0x13 16  # 60 GHz 
+DELAY 1
+
+# TXG CAL Target level, signed
+# {(256 * this value) + another value} * 10/2^10 dB
+# ex. (256 * 2 + 0) * 10/2^10 = +5 dBm
+#     (256 * 0 + 0) * 10/2^10 = +0 dBm
+# this value
+W 5 0x24 2  # Target Tx power = +5 dBm
+DELAY 1
+
+# another value
+W 5 0x25 0  # Target Tx power = +5 dBm
+DELAY 1
+
+# TXG CAL Reference level
+# Fixed value for AIM antenna
+W 5 0x26 0x93 
+DELAY 1
+W 5 0x27 0x06
+DELAY 1
+
+################################
+# Other setting
+################################
+
+# Rx channel
+# [6:4] RX_CHSEL [0xx]:All channels power down [100]:Ch0 ON [101]:ch1 ON [110]:ch2 ON [111]:ch3 ON
+#   Rx state setting during non-modulation state * "AND" control with RXEx
+# [3] RXE3 [0] Disable [1]Enable
+# [2] RXE2 [0] Disable [1]Enable
+# [1] RXE1 [0] Disable [1]Enable
+# [0] RXE0 [0] Disable [1]Enable
+#   Disable/Enable Settings for Each Rx Channel
+W 0 0x12 0x4F  # All RX channels enable
+DELAY 1
+
+# Tx Channel
+# [6:4] TX_CHSEL [0xx]:All channels power down [100]:Ch0 ON [101]:ch1 ON [110]:ch2 ON [111]:ch3 ON
+#   Tx state setting during non-modulation state * "AND" control with TXEx
+# [3] TXE3 [0] Disable [1]Enable
+# [2] TXE2 [0] Disable [1]Enable
+# [1] TXE1 [0] Disable [1]Enable
+# [0] TXE0 [0] Disable [1]Enable
+#   Disable/Enable Settings for Each Tx Channel
+W 0 0x17 0x0F  # All TX channels enable
+DELAY 1
+
+# HPF1 and HPF2
+# [6:4] HPF1 [00x]:200kHz [010]:400kHz [011]:667kHz [100]:1MHz [101]:2MHz [110]:4MHz [111]:8MHz
+# [2:0] HPF2 [00x]:200kHz [010]:400kHz [011]:667kHz [100]:1MHz [101]:2MHz [110]:4MHz [111]:8MHz
+W 0 0x13 0x66  # HPF1: 4MHz, HPF2: 4MHz
+DELAY 1
+
+# RX Gain
+# [3] Mixer gain [0]:25dB [1]:30.5d
+# [2:0] PGA Gain (3dB steps) [000]:-6dB [001]:-3dB [010]:0dB ... [101]:+9dB [110] / [111]:Reserved
+W 0 0x14 0x02  # Mixer Gain:25dB, PGA Gain:0dB
+DELAY 1
+
+# Masked Saturation detect area
+# [0] RADAR_AFEMSK_E [0] Disable [1] Enable 
+W 0 0x72 0x01  # Enable
+DELAY 1
+
+# Timer setting for RADAR_AFEMSK
+# 12.5 * {(256 * this value) + another value} ns
+# ex. 12.5 * (256 * 0 + 86) = 1.075 us
+# this value
+W 0 0x73 0  # 1.075 us
+DELAY 1
+
+# another value
+W 0 0x74 86  # 1.075 us
+DELAY 1
+
+LOAD_FILE_DONE
